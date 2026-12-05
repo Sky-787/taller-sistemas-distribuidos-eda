@@ -1,0 +1,47 @@
+groups:
+  - name: coworking_observability_alerts
+    rules:
+      - alert: OrdersServiceDown
+        expr: up{job="orders-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "orders-service no responde al scraping de Prometheus"
+          description: "El servicio orders-service lleva más de 1 minuto sin responder en /metrics."
+
+      - alert: HighOrderErrorRate
+        expr: sum(rate(orders_requests_total{status_code=~"5.."}[5m])) > 0.1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tasa elevada de errores 5xx en orders-service"
+          description: "Se están registrando errores HTTP 5xx sostenidos en orders-service."
+
+      - alert: HighOrderLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(orders_request_duration_seconds_bucket[5m])) by (le)) > 1.0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia P95 superior a 1 segundo en orders-service"
+          description: "El percentil 95 de latencia HTTP superó 1.0s durante los últimos 2 minutos."
+
+      - alert: CircuitBreakerOpen
+        expr: circuit_breaker_state == 2
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit Breaker hacia catalog-service está ABIERTO (OPEN)"
+          description: "orders-service activó el modo de falla rápida / fallback EDA debido a fallos en catalog-service."
+
+      - alert: PostgresExporterDown
+        expr: up{job="postgres"} == 0 or pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL o postgres-exporter no disponible"
+          description: "Prometheus no detecta disponibilidad en la base de datos PostgreSQL."

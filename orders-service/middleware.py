@@ -12,6 +12,8 @@ import asyncio
 import httpx
 import logging
 
+from metrics import catalog_api_calls_total, update_circuit_breaker_metric
+
 logger = logging.getLogger("orders-service.middleware")
 
 
@@ -70,9 +72,9 @@ async def rate_limit_middleware(request: Request, call_next):
     - Si supera el límite permitido, devuelve HTTP 429 con cabecera Retry-After.
     - Si está permitida, continúa hacia el endpoint y devuelve la respuesta.
     """
-    # Excluir rutas de documentación para facilitar el uso interactivo de Swagger
+    # Excluir rutas de documentación y métricas para facilitar Swagger y scraping Prometheus
     path = request.url.path
-    if path in ["/docs", "/openapi.json", "/redoc"]:
+    if path in ["/docs", "/openapi.json", "/redoc", "/metrics"]:
         return await call_next(request)
 
     client_ip = request.client.host if request.client else "127.0.0.1"
@@ -193,6 +195,8 @@ async def call_catalog_with_breaker(url: str) -> dict:
     - Si falla o expira, registra el error y devuelve respuesta HTTP 503.
     """
     if not catalog_circuit.can_execute():
+        catalog_api_calls_total.labels(outcome="circuit_open").inc()
+        update_circuit_breaker_metric(catalog_circuit.state)
         logger.warning(f"call_catalog_with_breaker: Circuito abierto. Bloqueando llamada a {url}")
         raise HTTPException(
             status_code=503,
@@ -204,9 +208,12 @@ async def call_catalog_with_breaker(url: str) -> dict:
             response = await client.get(url)
             if response.status_code == 200:
                 catalog_circuit.record_success()
+                catalog_api_calls_total.labels(outcome="success").inc()
+                update_circuit_breaker_metric(catalog_circuit.state)
                 return response.json()
             elif response.status_code == 404:
                 # 404 es una respuesta normal de negocio (recurso no existe), no un fallo del servicio
+                catalog_api_calls_total.labels(outcome="not_found").inc()
                 raise HTTPException(
                     status_code=404,
                     detail=f"Resource not found at {url}"
@@ -214,6 +221,8 @@ async def call_catalog_with_breaker(url: str) -> dict:
             else:
                 logger.warning(f"call_catalog_with_breaker: Respuesta HTTP anormal {response.status_code} desde {url}")
                 catalog_circuit.record_failure()
+                catalog_api_calls_total.labels(outcome="error").inc()
+                update_circuit_breaker_metric(catalog_circuit.state)
                 raise HTTPException(
                     status_code=503,
                     detail=f"Service Unavailable: Catalog returned status {response.status_code}"
@@ -223,6 +232,8 @@ async def call_catalog_with_breaker(url: str) -> dict:
     except Exception as exc:
         logger.error(f"call_catalog_with_breaker: Excepción al consultar catálogo: {exc}")
         catalog_circuit.record_failure()
+        catalog_api_calls_total.labels(outcome="error").inc()
+        update_circuit_breaker_metric(catalog_circuit.state)
         raise HTTPException(
             status_code=503,
             detail=f"Service Unavailable: {str(exc)}"

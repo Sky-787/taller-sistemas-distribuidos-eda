@@ -42,6 +42,13 @@ Proyecto práctico completo que abarca desde la orquestación de microservicios 
 - **Patrones de Resiliencia**: **Circuit Breaker** con fast-fail hacia caché EDA y **Rate Limiting** mediante middleware con ventana deslizante.
 - **Suite de Pruebas**: 12/12 pruebas unitarias y de integración en `test_taller4_auth.py`.
 
+### Taller Final: Observabilidad, Infraestructura y Chaos Engineering Avanzado
+- **LAB 15 (OpenTelemetry)**: Trazabilidad distribuida en `orders-service/telemetry.py` (`FastAPI`, `SQLAlchemy`, `HTTPX` -> OTLP gRPC `4317`) y propagación W3C TraceContext.
+- **LAB 16 (Prometheus Metrics)**: Métricas HTTP y de negocio en `orders-service/metrics.py` (`orders_requests_total`, `orders_request_duration_seconds`, `orders_created_total`, `orders_active`, `catalog_api_calls_total`, `circuit_breaker_state`) expuestas en `GET /metrics`.
+- **LAB 17 (Stack de Observabilidad Docker)**: `docker-compose-observability.yml` con 6 servicios (`jaeger`, `prometheus`, `grafana`, `orders-service`, `postgres`, `postgres-exporter`), alertas en `observability/alerts.yml` y dashboard aprovisionado automáticamente en Grafana.
+- **Chaos Engineering Avanzado**: `chaos/experiments/game-day.sh` (modo seguro `DRY_RUN=true` + `CHAOS_APPROVED=YES`) y `chaos/experiments/game-day-local.ps1`.
+- **Entregables Finales**: `terraform/` (AWS IaC), `docs/` (`api-spec.yaml`, `runbook.md`, `cost-analysis.md`) y `postman/coworking.postman_collection.json`.
+
 ---
 
 ## 🚀 Despliegue en Render (1-Click Blueprint)
@@ -91,11 +98,23 @@ python test_serverless_pipeline.py
 python scripts/simulate_event_flow.py
 ```
 
+### 4. Stack de Observabilidad (Taller Final - LAB 17)
+```bash
+docker compose -f docker-compose-observability.yml up --build -d
+python -m unittest test_taller_final_observability.py
+```
+- **Jaeger UI:** `http://localhost:16686`
+- **Prometheus:** `http://localhost:9090`
+- **Grafana:** `http://localhost:3000` (`admin` / `admin`)
+- **Orders `/metrics`:** `http://localhost:8002/metrics`
+
 ---
 
 ## 📄 Documentación Académica
 
 - [Parte 2.docx](Parte%202.docx): Guía completa oficial del Taller 2 en formato Word.
 - [PARTE_2.md](PARTE_2.md): Guía del Taller 2 en Markdown.
+- [TALLER_FINAL.md](TALLER_FINAL.md): Documentación del Taller Final (Observabilidad & Game Day).
+- [docs/runbook.md](docs/runbook.md) y [docs/cost-analysis.md](docs/cost-analysis.md): Operación y análisis de costos AWS.
 - [chaos-report.md](chaos-report.md): Informe técnico de los experimentos de Chaos Engineering.
 - [AGENT.md](AGENT.md): Contexto técnico y checklist de entrega.

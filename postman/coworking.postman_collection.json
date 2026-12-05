@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "Coworking Platform - Taller Final (Observabilidad & Resiliencia)",
+    "description": "Colección Postman para probar órdenes, autenticación JWT/RBAC, resiliencia (Circuit Breaker, Rate Limiter, Retry), eventos EDA y observabilidad (/metrics, /health).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "orders_url", "value": "http://localhost:8002" },
+    { "key": "catalog_url", "value": "http://localhost:8001" },
+    { "key": "ai_url", "value": "http://localhost:8000" },
+    { "key": "jwt_token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Observabilidad y Salud",
+      "item": [
+        {
+          "name": "Health Check Orders Service",
+          "request": { "method": "GET", "url": "{{orders_url}}/health" }
+        },
+        {
+          "name": "Prometheus Metrics (/metrics)",
+          "request": { "method": "GET", "url": "{{orders_url}}/metrics" }
+        }
+      ]
+    },
+    {
+      "name": "2. Autenticación JWT & RBAC",
+      "item": [
+        {
+          "name": "Login (admin@coworking.com)",
+          "request": {
+            "method": "POST",
+            "url": "{{orders_url}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "admin@coworking.com" },
+                { "key": "password", "value": "Admin2026!" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Perfil Actual (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{orders_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Panel Admin (/admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{orders_url}}/admin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Órdenes y Event-Driven Architecture",
+      "item": [
+        {
+          "name": "Listar Órdenes",
+          "request": { "method": "GET", "url": "{{orders_url}}/orders" }
+        },
+        {
+          "name": "Crear Orden (con Fallback EDA)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{orders_url}}/orders?space_id=1&user_email=user@coworking.com&hours=2&enable_eda_fallback=true"
+          }
+        },
+        {
+          "name": "Consultar Caché EDA (/catalog-cache)",
+          "request": { "method": "GET", "url": "{{orders_url}}/catalog-cache" }
+        },
+        {
+          "name": "Simular Webhook SpaceChanged",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{orders_url}}/events/space-changed",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space_id\": 1,\n  \"name\": \"Escritorio Individual Flex\",\n  \"price_per_hour\": 18.0,\n  \"available\": true\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Resiliencia & Game Day",
+      "item": [
+        {
+          "name": "Estado Circuit Breaker",
+          "request": { "method": "GET", "url": "{{orders_url}}/resilience/circuit-breaker" }
+        },
+        {
+          "name": "Consultar Catálogo Protegido por Circuit Breaker",
+          "request": { "method": "GET", "url": "{{orders_url}}/resilience/catalog/1" }
+        },
+        {
+          "name": "Demo Retry with Backoff",
+          "request": { "method": "POST", "url": "{{orders_url}}/resilience/retry-demo?fail_attempts=2&base_delay=0.1" }
+        },
+        {
+          "name": "Estado Rate Limiter",
+          "request": { "method": "GET", "url": "{{orders_url}}/resilience/rate-limiter" }
+        },
+        {
+          "name": "Reset Circuit Breaker",
+          "request": { "method": "POST", "url": "{{orders_url}}/resilience/circuit-breaker/reset" }
+        }
+      ]
+    }
+  ]
+}

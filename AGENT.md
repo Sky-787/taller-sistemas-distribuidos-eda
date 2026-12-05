@@ -79,6 +79,14 @@ taller/
 - [x] Suite de pruebas automatizadas completa 12/12 PASS (`test_taller4_auth.py`)
 - [x] Documentación técnica en Markdown (`TALLER_4.md`) y Word (`Taller 4 - Reporte Tecnico.docx`)
 
+### Taller Final: Observabilidad, Infraestructura & Chaos Engineering Avanzado
+- [x] LAB 15: OpenTelemetry (`orders-service/telemetry.py` -> OTLP gRPC `4317`, FastAPI/SQLAlchemy/HTTPX)
+- [x] LAB 16: Prometheus Metrics (`orders-service/metrics.py` -> `/metrics`, `observability/prometheus.yml`, `observability/alerts.yml`)
+- [x] LAB 17: Stack Docker Compose (`docker-compose-observability.yml` con Jaeger, Prometheus, Grafana, Postgres, Postgres Exporter, Orders Service)
+- [x] Chaos Engineering Avanzado (`chaos/experiments/game-day.sh`, `chaos/experiments/game-day-local.ps1`, runbooks y reports)
+- [x] Entregables Finales: `terraform/`, `docs/` (`api-spec.yaml`, `runbook.md`, `cost-analysis.md`), `postman/coworking.postman_collection.json`, `TALLER_FINAL.md`, `Taller Final - Reporte Tecnico.docx`
+- [x] Suite de pruebas automatizadas (`test_taller_final_observability.py`)
+
 ## Convenciones del proyecto
 
 - **EventBridge Event:**

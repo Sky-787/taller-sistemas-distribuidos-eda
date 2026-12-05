@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
-from database import get_db, init_db, OrderModel, UserModel, OrderStatus, FulfillmentSource, get_user_by_email
+from database import get_db, init_db, engine, OrderModel, UserModel, OrderStatus, FulfillmentSource, get_user_by_email
 from auth import (
     Token,
     TokenData,
@@ -33,6 +33,14 @@ from middleware import (
     call_catalog_with_breaker,
     retry_with_backoff,
 )
+from telemetry import setup_telemetry, inject_trace_context
+from metrics import (
+    metrics_middleware,
+    metrics_response,
+    orders_created_total,
+    orders_active,
+    update_circuit_breaker_metric,
+)
 
 # Configuración de Logging
 logging.basicConfig(level=logging.INFO)
@@ -40,12 +48,16 @@ logger = logging.getLogger("orders-service")
 
 app = FastAPI(
     title="Orders Service - Backend Avanzado",
-    description="Servicio de órdenes con PostgreSQL, Event-Driven Architecture, Autenticación JWT + RBAC, Circuit Breaker, Rate Limiting y Retry with Backoff (LAB 11)",
-    version="5.0.0"
+    description="Servicio de órdenes con PostgreSQL, Event-Driven Architecture, Autenticación JWT + RBAC, Circuit Breaker, Rate Limiting y Observabilidad (OpenTelemetry + Prometheus)",
+    version="5.1.0"
 )
 
-# Middleware de Resiliencia: Rate Limiting (Taller 5 / LAB 11)
+# Instrumentación distribuida OpenTelemetry (LAB 15)
+setup_telemetry(app, engine=engine)
+
+# Middlewares HTTP: Rate Limiting (LAB 11) + Métricas Prometheus (LAB 16)
 app.middleware("http")(rate_limit_middleware)
+app.middleware("http")(metrics_middleware)
 
 # URLs de otros servicios (configurables por variables de entorno)
 CATALOG_SERVICE_URL = os.getenv("CATALOG_SERVICE_URL", "http://catalog-service:8001")
@@ -111,6 +123,9 @@ def on_startup():
                     db.add(u)
             db.commit()
             logger.info("Usuarios semilla verificados/creados correctamente en PostgreSQL")
+            active_count = db.query(OrderModel).filter(OrderModel.status == OrderStatus.CONFIRMED).count()
+            orders_active.set(active_count)
+            update_circuit_breaker_metric(catalog_circuit.state)
         finally:
             db.close()
     except Exception as e:
@@ -138,9 +153,16 @@ def root():
             "retry_demo": "/resilience/retry-demo",
             "rate_limiter_status": "/resilience/rate-limiter",
             "circuit_breaker_reset": "/resilience/circuit-breaker/reset",
-            "event_webhook": "/events/space-changed"
+            "event_webhook": "/events/space-changed",
+            "metrics": "/metrics"
         }
     }
+
+
+@app.get("/metrics", tags=["Observabilidad"])
+def prometheus_metrics():
+    """Expone métricas de aplicación y negocio para Prometheus (modelo pull)."""
+    return metrics_response()
 
 
 @app.get("/health", tags=["Salud"])
@@ -335,6 +357,7 @@ def reset_circuit_breaker():
     """Restablece manualmente el Circuit Breaker al estado CLOSED."""
     catalog_circuit.record_success()
     catalog_circuit_breaker.record_success()
+    update_circuit_breaker_metric(catalog_circuit.state)
     return {
         "status": "reset",
         "circuit_breaker": catalog_circuit.get_status()
@@ -487,22 +510,36 @@ async def create_order(
     order_dict = order.to_dict()
     ORDERS.append(order_dict)
 
+    # Actualizar métricas de negocio Prometheus (LAB 16)
+    orders_created_total.labels(fulfillment_source=fulfillment_source.value).inc()
+    try:
+        active_count = db.query(OrderModel).filter(OrderModel.status == OrderStatus.CONFIRMED).count()
+        orders_active.set(active_count)
+    except Exception:
+        orders_active.inc()
+    update_circuit_breaker_metric(catalog_circuit.state)
+
     logger.info(f"Orden #{order.id} persistida en PostgreSQL (Fuente: {fulfillment_source.value})")
 
-    # 4. Enviar evento de analytics (best-effort, no bloquea la orden)
+    # 4. Enviar evento de analytics (best-effort, propagando contexto de traza OTel)
     try:
+        trace_headers = inject_trace_context()
         async with httpx.AsyncClient(timeout=3.0) as client:
-            await client.post(f"{ANALYTICS_SERVICE_URL}/events", json={
-                "event_type": "order_created",
-                "order_id": order.id,
-                "space_id": space_id,
-                "space_name": space_name,
-                "user_email": user_email,
-                "hours": hours,
-                "price_per_hour": price_per_hour,
-                "total_price": total_price,
-                "fulfillment_source": fulfillment_source.value
-            })
+            await client.post(
+                f"{ANALYTICS_SERVICE_URL}/events",
+                headers=trace_headers,
+                json={
+                    "event_type": "order_created",
+                    "order_id": order.id,
+                    "space_id": space_id,
+                    "space_name": space_name,
+                    "user_email": user_email,
+                    "hours": hours,
+                    "price_per_hour": price_per_hour,
+                    "total_price": total_price,
+                    "fulfillment_source": fulfillment_source.value
+                }
+            )
     except Exception as e:
         logger.warning(f"No se pudo enviar evento de analytics: {e}")
 
