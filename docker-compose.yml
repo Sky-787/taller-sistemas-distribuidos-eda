@@ -42,6 +42,24 @@ services:
       - coworking-network
     restart: unless-stopped
 
+  # ─── AI Service (Taller 7 - LAB 13: Azure AI + OpenAI) ───────
+  ai-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: ai-service
+    ports:
+      - "8000:8000"
+    environment:
+      - AZURE_LANGUAGE_ENDPOINT=${AZURE_LANGUAGE_ENDPOINT}
+      - AZURE_LANGUAGE_KEY=${AZURE_LANGUAGE_KEY}
+      - AZURE_TRANSLATOR_KEY=${AZURE_TRANSLATOR_KEY}
+      - AZURE_TRANSLATOR_REGION=${AZURE_TRANSLATOR_REGION}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    networks:
+      - coworking-network
+    restart: unless-stopped
+
 networks:
   coworking-network:
     name: coworking-network
